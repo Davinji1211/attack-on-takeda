@@ -179,11 +179,33 @@
                 bg('bg_dream_village_nightmare')
             ];
 
-            // For others (6-9), we reuse the base image for all 3 stages due to generation limits
-            if (missionId === 6) return [bg('bg_viral_ruins'), bg('bg_viral_ruins'), bg('bg_viral_ruins')];
-            if (missionId === 7) return [bg('bg_steel_fortress'), bg('bg_steel_fortress'), bg('bg_steel_fortress')];
-            if (missionId === 8) return [bg('bg_paper_dungeon'), bg('bg_paper_dungeon'), bg('bg_paper_dungeon')];
-            if (missionId === 9) return [bg('bg_final_tower'), bg('bg_final_tower'), bg('bg_final_tower')];
+            // Mission 6: CMV (Viral Ruins)
+            if (missionId === 6) return [
+                bg('bg_viral_ruins_intro'),
+                bg('bg_viral_ruins'),
+                bg('bg_viral_ruins_core')
+            ];
+
+            // Mission 7: Psoriasis (Steel Fortress)
+            if (missionId === 7) return [
+                bg('bg_steel_fortress_gate'),
+                bg('bg_steel_fortress'),
+                bg('bg_steel_fortress_breach')
+            ];
+
+            // Mission 8: RPA (Paper Dungeon)
+            if (missionId === 8) return [
+                bg('bg_paper_dungeon_archive'),
+                bg('bg_paper_dungeon'),
+                bg('bg_paper_dungeon_collapse')
+            ];
+
+            // Mission 9: Final Boss (Golden Tower)
+            if (missionId === 9) return [
+                bg('bg_final_tower_base'),
+                bg('bg_final_tower'),
+                bg('bg_final_tower_top')
+            ];
 
             // Fallback
             return [bg('bg_training_hq'), bg('bg_training_hq'), bg('bg_training_hq')];
