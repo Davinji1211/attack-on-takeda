@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>攻佔武田：2028 奪還作戰</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #1a1a1a;
+            color: #e5e5e5;
+            overflow: hidden;
+            /* Prevent scrolling */
+        }
+
+        .animate-slash {
+            animation: slash 0.5s ease-out forwards;
+        }
+
+        @keyframes slash {
+            0% {
+                transform: scale(0) rotate(-45deg);
+                opacity: 0;
+            }
+
+            50% {
+                transform: scale(1.2) rotate(0deg);
+                opacity: 1;
+            }
+
+            100% {
+                transform: scale(1) rotate(0deg);
+                opacity: 0;
+            }
+        }
+
+        .animate-shake {
+            animation: shake 0.5s cubic-bezier(.36, .07, .19, .97) both;
+        }
+
+        @keyframes shake {
+
+            10%,
+            90% {
+                transform: translate3d(-1px, 0, 0);
+            }
+
+            20%,
+            80% {
+                transform: translate3d(2px, 0, 0);
+            }
+
+            30%,
+            50%,
+            70% {
+                transform: translate3d(-4px, 0, 0);
+            }
+
+            40%,
+            60% {
+                transform: translate3d(4px, 0, 0);
+            }
+        }
+
+
+        .animate-subtle-zoom {
+            animation: subtleZoom 20s infinite alternate linear;
+        }
+
+        @keyframes subtleZoom {
+            from {
+                transform: scale(1);
+            }
+
+            to {
+                transform: scale(1.1);
+            }
+        }
+
+        .animate-float-up {
+            animation: floatUp 4s infinite linear;
+        }
+
+        @keyframes floatUp {
+            0% {
+                transform: translateY(100vh) scale(0);
+                opacity: 0;
+            }
+
+            50% {
+                opacity: 1;
+            }
+
+            100% {
+                transform: translateY(-20vh) scale(1);
+                opacity: 0;
+            }
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        takeda: {
+                            red: '#D31145', // Brand Red (Approx)
+                            dark: '#1F2937',
+                            gold: '#D4AF37'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // --- GAME DATA ---
+        const getMissionBackgrounds = (missionId) => {
+            const timestamp = new Date().getTime(); // timestamp for caching is fine
+
+            // Helper to build path with timestamp
+            const bg = (name) => `./assets/${name}.png?t=${timestamp}`;
+
+            // Mission 0: Training
+            if (missionId === 0) return [
+                bg('bg_training_camp_intro'),
+                bg('bg_training_camp'),
+                bg('bg_training_camp_chaos')
+            ];
+
+            // Mission 1: Lung Cancer (Crystal Wall)
+            if (missionId === 1) return [
+                bg('bg_crystal_wall_calm'),
+                bg('bg_crystal_wall'),
+                bg('bg_crystal_wall_battle')
+            ];
+
+            // Mission 2: Invisible Titan (Foggy Corridor)
+            if (missionId === 2) return [
+                bg('bg_foggy_corridor_entrance'),
+                bg('bg_foggy_corridor'),
+                bg('bg_foggy_corridor_trap')
+            ];
+
+            // Mission 3: UC (Organic Tunnel) - Missing 'Core', reusing mouth/base
+            if (missionId === 3) return [
+                bg('bg_organic_tunnel_mouth'),
+                bg('bg_organic_tunnel'),
+                bg('bg_organic_tunnel') // Reusing base due to gen failure
+            ];
+
+            // Mission 4: Dengue (Fever Swamp)
+            if (missionId === 4) return [
+                bg('bg_fever_swamp_edge'),
+                bg('bg_fever_swamp'),
+                bg('bg_fever_swamp_nest')
+            ];
+
+            // Mission 5: Narcolepsy (Dream Village)
+            if (missionId === 5) return [
+                bg('bg_dream_village_calm'),
+                bg('bg_dream_village'),
+                bg('bg_dream_village_nightmare')
+            ];
+
+            // For others (6-9), we reuse the base image for all 3 stages due to generation limits
+            if (missionId === 6) return [bg('bg_viral_ruins'), bg('bg_viral_ruins'), bg('bg_viral_ruins')];
+            if (missionId === 7) return [bg('bg_steel_fortress'), bg('bg_steel_fortress'), bg('bg_steel_fortress')];
+            if (missionId === 8) return [bg('bg_paper_dungeon'), bg('bg_paper_dungeon'), bg('bg_paper_dungeon')];
+            if (missionId === 9) return [bg('bg_final_tower'), bg('bg_final_tower'), bg('bg_final_tower')];
+
+            // Fallback
+            return [bg('bg_training_hq'), bg('bg_training_hq'), bg('bg_training_hq')];
+        };
+
+        // Keep this for MapView backward compatibility, returning just the middle (main) image
+        const getBackgroundImage = (chapter, missionId) => {
+            return getMissionBackgrounds(missionId)[1];
+        };
+
+        const GAME_DATA = {
+            missions: [
+                {
+                    id: 0,
+                    title: "序章: 訓練兵團",
+                    chapter: "序章：訓練兵團",
+                    description: "遭遇「混亂巨人」，學習在緊急狀況下以「病人 (Patient)」為優先的決策順序。",
+                    enemyName: "混亂巨人",
+                    enemyPrompt: "anime style chaos titan, formless black fog, glitch noise texture, swirling darkness, no fixed shape, menacing, abstract concept of chaos, high quality, 8k, isolated on dark background",
+                    dialogue: [
+                        { speaker: "Alexis 團長", text: "新兵們，歡迎來到武田調查兵團！我是團長 Alexis。" },
+                        { speaker: "Alexis 團長", text: "牆外的世界充滿了未知的疾病巨人。我們的使命，就是將這些威脅從世界上驅逐，奪回人類的健康！" },
+                        { speaker: "Alexis 團長", text: "但在那之前，你們必須先證明自己具備武田的核心價值 (PTRB)。" },
+                        { speaker: "Brook 副團長", text: "團長！訓練場遭到入侵！有一隻奇行種突破了防線！" },
+                        { speaker: "Alexis 團長", text: "全員戰鬥準備！別慌張，這正是你們的第一場試煉。" },
+                        { speaker: "Brook 副團長", text: "看！那邊有一隻奇行種，它的行動毫無邏輯，看起來混亂不堪！" },
+                        { speaker: "Alexis 團長", text: "這就是『混亂巨人』。面對它，你必須做出正確的價值判斷！武田的核心價值 PTRB，你還記得順序嗎？" }
+                    ],
+                    question: "緊急狀況下，我們應優先考量？",
+                    options: [
+                        { label: "病人 (Patient)", isCorrect: true, feedback: "沒錯！病人永遠是第一優先！" },
+                        { label: "信任 (Trust)", isCorrect: false, feedback: "信任很重要，但不是最優先的。" },
+                        { label: "聲譽 (Reputation)", isCorrect: false, feedback: "聲譽建立在正確的行為上，但非首要目標。" },
+                        { label: "商業利益 (Business)", isCorrect: false, feedback: "商業利益是結果，不是我們的出發點！" }
+                    ],
+                    reward: "立體機動裝置 (入門)",
+                },
+                {
+                    id: 1,
+                    title: "Mission 1: 守護健保防線",
+                    chapter: "第一章：守護健保防線",
+                    description: "遭遇「ALK+ 肺癌巨人」，它正試圖向腦部擴散。使用 Alunbrig 雙刀，在第一線建立絕對防禦。",
+                    enemyName: "ALK+ 肺癌巨人",
+                    enemyPrompt: "anime style titan with transparent chest, glowing blue crystal lungs visible inside, sharp crystal spikes growing from chest, biological horror, high quality, 8k",
+                    dialogue: [
+                        { speaker: "Alexis 團長", text: "我們目前駐紮在『健保之牆』(NHI Wall)。這是人類重要的防線，絕不能失守。" },
+                        { speaker: "Brook 副團長", text: "團長！監測到高能量反應！有敵人正試圖突破這裡！" },
+                        { speaker: "Brook 副團長", text: "這個巨人胸口的結晶正在發光... 是 ALK 突變！而且它想把結晶射向大腦！" },
+                        { speaker: "Alexis 團長", text: "是『ALK+ 肺癌巨人』。一定要在第一線就將其壓制！Alunbrig 的腦部滲透率是關鍵。" },
+                        { speaker: "你", text: "了解！啟動 Alunbrig 雙刀模式，鎖定腦部轉移路徑... 斬擊！" }
+                    ],
+                    question: "面對 ALK+ 陽性非小細胞肺癌 (NSCLC) 患者，Alunbrig 在第一線治療 (1L) 的主要優勢為？",
+                    options: [
+                        { label: "優異的 PFS 延長與腦轉移控制", isCorrect: true, feedback: "正解！Alunbrig 能顯著延長無惡化存活期，且對腦轉移有強大療效。" },
+                        { label: "僅適用於化療失敗後", isCorrect: false, feedback: "錯誤！Alunbrig 已是強效的第一線治療選擇。" },
+                        { label: "治療時間最長但效果慢", isCorrect: false, feedback: "錯誤！Alunbrig 起效迅速且持久。" },
+                        { label: "主要用於免疫治療", isCorrect: false, feedback: "錯誤！這是標靶治療 (Targeted Therapy)。" }
+                    ],
+                    reward: "Alunbrig 雙刀 (Dual Blades)",
+                },
+                {
+                    id: 2,
+                    title: "Mission 2: 隱形的威脅",
+                    chapter: "第一章：守護健保防線",
+                    description: "遭遇「HAE 隱形巨人」，它會無聲無息地讓呼吸道腫脹。使用 Takhzyro 捕捉網，進行長效預防。",
+                    enemyName: "HAE 隱形巨人",
+                    enemyPrompt: "anime style invisible titan monster, semi-transparent body, distorted swelling limbs, ghostly aura, glass-like skin, menacing, ethereal, high quality, 8k",
+                    dialogue: [
+                        { speaker: "Brook 副團長", text: "警報！雷達上沒有顯示敵人... 但空氣中有異常的壓迫感！" },
+                        { speaker: "Alexis 團長", text: "注意周圍！有的敵人是看不見的... 這是『HAE 隱形巨人』！" },
+                        { speaker: "Brook 副團長", text: "它最可怕的是無預警的發作，會導致呼吸道致命腫脹！" },
+                        { speaker: "Alexis 團長", text: "我們不能等它出現才反應，必須主動預防！" },
+                        { speaker: "你", text: "使用 Takhzyro 捕捉網！只要定期施打，就能讓它無所遁形，無法發作！" }
+                    ],
+                    question: "針對 HAE (遺傳性血管性水腫) 患者，Takhzyro (Lanadelumab) 的核心價值在於？",
+                    options: [
+                        { label: "長效預防發作 (LTP)", isCorrect: true, feedback: "正確！Takhzyro 提供長效保護，顯著減少發作頻率，讓患者重獲生活自由。" },
+                        { label: "急性發作緩解", isCorrect: false, feedback: "錯誤！急性發作應使用 Firazyr，Takhzyro 是用於預防。" },
+                        { label: "僅止痛效果", isCorrect: false, feedback: "錯誤！它是單株抗體，從機轉上抑制發作。" },
+                        { label: "手術輔助用藥", isCorrect: false, feedback: "錯誤！這是一種常規預防性注射藥物。" }
+                    ],
+                    reward: "Takhzyro 捕捉網 (Capture Net)",
+                },
+                {
+                    id: 3,
+                    title: "Mission 3: 腸道遠征",
+                    chapter: "第一章：守護健保防線",
+                    description: "遭遇「潰瘍性結腸炎巨人」，它的大腸充滿發炎潰瘍。使用 Entyvio 狙擊槍，進行腸道專一性精準打擊。",
+                    enemyName: "潰瘍性結腸炎巨人",
+                    enemyPrompt: "anime style ulcerative colitis titan, intestinal armor, red and purple inflamed texture, targeting scope eye, gut-selectivity symbol, menacing, biological weapon look, high quality, 8k",
+                    dialogue: [
+                        { speaker: "Alexis 團長", text: "城內的補給線出現緊急狀況！腸道系統似乎被滲透了。" },
+                        { speaker: "Brook 副團長", text: "報告！發現目標！那個巨人全身都充滿潰瘍與發炎！" },
+                        { speaker: "Alexis 團長", text: "那是『潰瘍性結腸炎巨人』。我們的攻擊必須非常精準，不能傷到其他器官！" },
+                        { speaker: "Brook 副團長", text: "使用 Entyvio！它具有腸道專一性，就像狙擊槍一樣，只會攻擊腸道的發炎部位！" },
+                        { speaker: "你", text: "收到！Entyvio 狙擊模式啟動... 鎖定 α4β7 整合素... 發射！" }
+                    ],
+                    question: "Entyvio (Vedolizumab) 在治療潰瘍性結腸炎 (UC) 與克隆氏症 (CD) 的最大特色是？",
+                    options: [
+                        { label: "腸道專一性 (Gut-Selectivity)", isCorrect: true, feedback: "正解！精準作用於腸道發炎部位，副作用較全身性藥物少。" },
+                        { label: "全身免疫抑制", isCorrect: false, feedback: "錯誤！Entyvio 不會造成全身性免疫抑制。" },
+                        { label: "價格最便宜", isCorrect: false, feedback: "錯誤！價值在於其精準療效與安全性。" },
+                        { label: "這是口服藥物", isCorrect: false, feedback: "錯誤！Entyvio 是靜脈注射或皮下注射。" }
+                    ],
+                    reward: "Entyvio 狙擊槍 (Sniper Rifle)",
+                },
+                {
+                    id: 4,
+                    title: "Mission 4: 深入叢林",
+                    chapter: "第二章：壁外調查",
+                    description: "遭遇「登革熱複眼巨人」，擁有四色複眼與極高機動性。使用 Qdenga 廣域護盾，提供全面防護。",
+                    enemyName: "登革熱複眼巨人",
+                    enemyPrompt: "attack on titan style giant titan, humanoid body with mosquito mutation, long sharp proboscis nose, compound eyes, mosquito wings on back, menacing, 4 glowing colors on chest, high quality, 8k, anime style",
+                    dialogue: [
+                        { speaker: "Alexis 團長", text: "我們正在執行『壁外調查』任務，目前位於充滿未知的叢林區域。" },
+                        { speaker: "Brook 副團長", text: "注意！空中有高速物體接近！那不是普通的巨人..." },
+                        { speaker: "Alexis 團長", text: "是「登革熱複眼巨人」！小心它的四種顏色變換！" },
+                        { speaker: "Brook 副團長", text: "那代表四種血清型，它會輪流發動攻勢！只防禦一種是沒用的！" },
+                        { speaker: "你", text: "啟動 Qdenga 廣域護盾！同步攔截四種血清型... 全面防禦展開！" }
+                    ],
+                    question: "Qdenga (TAK-003) 登革熱疫苗的主要技術突破與優勢是？",
+                    options: [
+                        { label: "對四種血清型皆具保護力", isCorrect: true, feedback: "正解！無論是否感染過，都能提供對四種病毒株的廣泛保護。" },
+                        { label: "只能預防第一型", isCorrect: false, feedback: "錯誤！它是四價疫苗 (Tetravalent)。" },
+                        { label: "需每年施打", isCorrect: false, feedback: "錯誤！完整接種後可提供長期保護。" },
+                        { label: "僅限兒童使用", isCorrect: false, feedback: "錯誤！成人與兒童皆可依適應症接種。" }
+                    ],
+                    reward: "Qdenga 廣域護盾 (Wide Shield)",
+                },
+                {
+                    id: 5,
+                    title: "Mission 5: 沈睡的村莊",
+                    chapter: "第二章：壁外調查",
+                    description: "遭遇「嗜睡症睡魔巨人」，散發著催眠霧氣。使用 TAK-861 喚醒針 (光芒)，喚醒沈睡的神經。",
+                    enemyName: "嗜睡症睡魔巨人",
+                    enemyPrompt: "anime style sandman titan, composed of heavy sand and clocks, sleepy atmosphere, purple and blue haze, heavy eyelids, dream-like distortion, high quality, 8k",
+                    dialogue: [
+                        { speaker: "Alexis 團長", text: "調查報告：前方發現一個奇怪的村莊，太過安靜了..." },
+                        { speaker: "Brook 副團長", text: "這裡的氣氛不對勁... 我覺得... 好睏... (畫面變暗)" },
+                        { speaker: "Brook 副團長", text: "眼皮... 睜不開了... 這是怎麼回事..." },
+                        { speaker: "Alexis 團長", text: "振作點！這是「睡魔巨人」的權能！我們的 Orexin (食慾素) 正在被吞噬！" },
+                        { speaker: "你", text: "使用 TAK-861！調節 Orexin 受體... 釋放光芒！大家醒醒吧！" }
+                    ],
+                    question: "TAK-861 透過何種機轉治療嗜睡症 (Narcolepsy)？",
+                    options: [
+                        { label: "Orexin 受體激動劑 (Agonist)", isCorrect: true, feedback: "正解！模擬食慾素的作用，直接喚醒大腦的清醒中樞。" },
+                        { label: "抑制多巴胺回收", isCorrect: false, feedback: "錯誤！這是傳統興奮劑的機轉。" },
+                        { label: "增加血清素", isCorrect: false, feedback: "錯誤！這通常用於抗憂鬱。" },
+                        { label: "阻斷組胺受體", isCorrect: false, feedback: "錯誤！這會造成嗜睡，而非治療。" }
+                    ],
+                    reward: "TAK-861 喚醒針 (Light Injector)",
+                },
+                {
+                    id: 6,
+                    title: "Mission 6: 病毒的殘響",
+                    chapter: "第二章：壁外調查",
+                    description: "遭遇「CMV 潛伏巨人」，從宿主體內甦醒。使用 Livtencity 抑制劑，保護移植後的生命。",
+                    enemyName: "CMV 潛伏巨人",
+                    enemyPrompt: "attack on titan style giant titan, pale skin with purple viral veins, spikes growing out of shoulders, awakening from sleep, menacing, biological horror, high quality, 8k, anime style",
+                    dialogue: [
+                        { speaker: "Alexis 團長", text: "我們發現了一座古代醫院的遺跡。這裡曾經進行過大量的器官移植手術。" },
+                        { speaker: "Brook 副團長", text: "雖然手術成功了，但偵測到微弱的病毒反應... 生命跡象正在下降！" },
+                        { speaker: "Alexis 團長", text: "是潛伏在體內的敵人... 因免疫抑制而甦醒的「CMV 潛伏巨人」！" },
+                        { speaker: "Brook 副團長", text: "它正試圖破壞好不容易獲得的新生！" },
+                        { speaker: "你", text: "絕不讓你得逞！Livtencity 投入... 精準阻斷病毒複製！" }
+                    ],
+                    question: "Livtencity (Maribavir) 用於治療移植後 CMV 感染的關鍵優勢？",
+                    options: [
+                        { label: "針對難治/抗藥性 CMV 感染", isCorrect: true, feedback: "正解！提供對於傳統療法無效或具抗藥性患者的新希望。" },
+                        { label: "通用於所有病毒感染", isCorrect: false, feedback: "錯誤！它具有高度 CMV 專一性。" },
+                        { label: "僅能預防不能治療", isCorrect: false, feedback: "錯誤！它適用於治療已被感染的患者。" },
+                        { label: "無副作用", isCorrect: false, feedback: "錯誤！任何藥物都有副作用，但其安全性相對可控。" }
+                    ],
+                    reward: "Livtencity 抑制劑 (Inhibitor)",
+                },
+                {
+                    id: 7,
+                    title: "Mission 7: 鋼鐵要塞",
+                    chapter: "第二章：壁外調查",
+                    description: "遭遇「乾癬巨人」，全身覆蓋著堅硬的銀白鎧甲。使用 TAK-279 口服穿甲彈，精準擊破。",
+                    enemyName: "乾癬巨人",
+                    enemyPrompt: "anime style armored titan covered in red and silver scales, thick plating, psoriasis texture, indestructible look, menacing, high quality, 8k",
+                    dialogue: [
+                        { speaker: "Brook 副團長", text: "前方出現巨大障礙！一座移動的鋼鐵要塞擋住了去路。" },
+                        { speaker: "Alexis 團長", text: "那是「乾癬巨人」！那副銀白色的鎧甲太厚了，一般的攻擊根本無效！" },
+                        { speaker: "Brook 副團長", text: "我們需要能夠精準穿透、直擊 Tyk2 核心的武器！而且要方便攜帶與服用。" },
+                        { speaker: "你", text: "TAK-279 口服穿甲彈裝填！高選擇性鎖定 Tyk2... 全彈發射！" }
+                    ],
+                    question: "TAK-279 (Tyk2 Inhibitor) 在乾癬治療上的潛力為何？",
+                    options: [
+                        { label: "高選擇性抑制 Tyk2", isCorrect: true, feedback: "正解！精準抑制 Tyk2 通路，避開其他 JAK 相關副作用。" },
+                        { label: "是類固醇藥膏", isCorrect: false, feedback: "錯誤！這是口服的小分子藥物。" },
+                        { label: "需要住院注射", isCorrect: false, feedback: "錯誤！它是口服便利的。" },
+                        { label: "只對輕微症狀有效", isCorrect: false, feedback: "錯誤！數據顯示對中重度乾癬有顯著療效。" }
+                    ],
+                    reward: "TAK-279 穿甲彈 (AP Rounds)",
+                },
+                {
+                    id: 8,
+                    title: "Mission 8: 數位轉型",
+                    chapter: "第三章：奪還作戰",
+                    description: "遭遇「行政繁瑣巨人」，被紅帶與鎖鏈束縛。呼叫 RPA 機器人軍團，自動化斬斷束縛。",
+                    enemyName: "行政繁瑣巨人",
+                    enemyPrompt: "anime style titan bound by red tape and heavy chains, struggling, stacks of paper embedded in skin, roaring in frustration, menacing, high quality, 8k",
+                    dialogue: [
+                        { speaker: "Brook 副團長", text: "團長！總部發出求救訊號！我們被大量文件包圍了！" },
+                        { speaker: "Alexis 團長", text: "海量的作戰報告和文書工作快把我們淹沒了... 這是『行政繁瑣巨人』的攻擊！" },
+                        { speaker: "Brook 副團長", text: "我們被無意義的流程卡住了！人力資源正在快速消耗！" },
+                        { speaker: "Alexis 團長", text: "這不是靠蠻力能解決的，我們需要更聰明的方法。" },
+                        { speaker: "你", text: "啟動 DD&T 協定！召喚 RPA 機器人軍團！自動化排程... 斬斷紅帶！釋放人力！" }
+                    ],
+                    question: "在數位轉型中，RPA (Robotic Process Automation) 的主要效益是？",
+                    options: [
+                        { label: "自動化重複性流程，釋放人力", isCorrect: true, feedback: "正解！讓機器人處理繁瑣規則性工作，員工可專注於高價值任務。" },
+                        { label: "取代所有員工", isCorrect: false, feedback: "錯誤！是輔助員工，而非完全取代。" },
+                        { label: "只能處理實體工作", isCorrect: false, feedback: "錯誤！RPA 專精於軟體與資訊流程。" },
+                        { label: "增加行政負擔", isCorrect: false, feedback: "錯誤！目標正是減少負擔。" }
+                    ],
+                    reward: "RPA 機器人軍團 (Bot Legion)",
+                },
+                {
+                    id: 9,
+                    title: "Mission 9: 2028 願景",
+                    chapter: "第三章：奪還作戰",
+                    description: "最終決戰「固態腫瘤終焉巨人」。展現 Partnership 精神，與 Innovent 連攜攻擊，邁向 2028。",
+                    enemyName: "固態腫瘤終焉巨人",
+                    enemyPrompt: "attack on titan style colossal final boss titan, massive dark armored body, glowing core exposed, heat steam emission, ultimate threat, destroying city, high quality, 8k",
+                    dialogue: [
+                        { speaker: "Alexis 團長", text: "效率提升了，我們終於來到了這裡... 2028 年的願景之地。" },
+                        { speaker: "Alexis 團長", text: "這就是... 最後的敵人。2028 年的目標就在眼前！" },
+                        { speaker: "Brook 副團長", text: "單靠我們自己的力量可能不夠... 它的再生能力太強了！" },
+                        { speaker: "Alexis 團長", text: "我們不能單打獨鬥。發信號給我們的盟友！" },
+                        { speaker: "你", text: "呼叫盟軍 Innovent！ADC 部隊就位... 雙特異性抗體充能完畢... 為了人類的未來，全軍突擊！" }
+                    ],
+                    question: "達成 Vision 2028 的關鍵戰略之一 'Partnership' (如與 Innovent 合作) 的意義是？",
+                    options: [
+                        { label: "強強聯手，加速創新藥物開發", isCorrect: true, feedback: "正解！透過外部合作互補優勢，加速將新藥帶給病患。" },
+                        { label: "單純節省成本", isCorrect: false, feedback: "錯誤！重點在於價值創造與創新。" },
+                        { label: "放棄自主研發", isCorrect: false, feedback: "錯誤！內部研發與外部合作並行。" },
+                        { label: "消除所有競爭", isCorrect: false, feedback: "錯誤！是為了更大的醫療目標而合作。" }
+                    ],
+                    reward: "2028 願景勳章 (Vision Medal)",
+                }
+            ],
+            mapIntro: {
+                id: 'map_intro',
+                dialogue: [
+                    { speaker: "Alexis 團長", text: "做得好，新兵！你已經證明了自己的價值。" },
+                    { speaker: "Brook 副團長", text: "現在，我們面前有廣大的區域需要調查。您可以自由選擇要優先處理的威脅。" },
+                    { speaker: "Alexis 團長", text: "查看作戰地圖，選擇你的目標。每一場戰鬥都至關重要！" }
+                ]
+            },
+            finalBossIntro: {
+                id: 'final_boss_intro',
+                dialogue: [
+                    { speaker: "Brook 副團長", text: "報告團長！所有的區域都已經壓制完畢！" },
+                    { speaker: "Alexis 團長", text: "很好... 終於到了這一刻。" },
+                    { speaker: "Alexis 團長", text: "最後的目標出現了。這將是決定未來的戰役！" },
+                    { speaker: "Alexis 團長", text: "全員，準備進行最終奪還作戰！" }
+                ]
+            }
+        };
+
+        const { useState, useEffect } = React;
+
+        // --- COMPONENTS ---
+
+        const Button = ({ onClick, children, className = "", disabled = false }) => (
+            <button
+                onClick={onClick}
+                disabled={disabled}
+                className={`px-6 py-3 rounded font-bold transition-all duration-200 
+                ${disabled ? 'bg-gray-600 cursor-not-allowed opacity-50' : 'bg-takeda-red hover:bg-red-700 text-white shadow-lg hover:shadow-red-500/50'} 
+                ${className}`}
+            >
+                {children}
+            </button>
+        );
+
+        const TitleScreen = ({ onStart }) => (
+            <div className="flex flex-col items-center justify-center h-screen bg-slate-900 bg-cover bg-center" style={{ backgroundImage: "url('./assets/title_bg.png')" }}>
+                <div className="bg-black/70 p-10 rounded-xl backdrop-blur-sm border-2 border-takeda-gold text-center max-w-2xl shadow-[0_0_50px_rgba(211,17,69,0.3)]">
+                    <h1 className="text-6xl font-black mb-4 text-transparent bg-clip-text bg-gradient-to-r from-takeda-red to-orange-500 drop-shadow-sm">
+                        進擊的武田
+                    </h1>
+                    <h2 className="text-2xl font-bold text-takeda-gold mb-8 tracking-widest">
+                        2028 奪還作戰
+                    </h2>
+                    <p className="text-gray-300 mb-8 text-lg">
+                        獻出你的心臟！為了病患，為了未來！
+                    </p>
+                    <Button onClick={onStart} className="text-xl px-12 py-4">
+                        出擊準備 (Start Game)
+                    </Button>
+                </div>
+            </div>
+        );
+
+        const NarrativeView = ({ mission, onNext }) => {
+            const [step, setStep] = useState(0);
+            const currentLine = mission.dialogue[step];
+
+            // Get all 3 backgrounds for this mission
+            const backgrounds = getMissionBackgrounds(mission.id);
+
+            // Calculate which background to show based on progress
+            // 0 -> Intro, 1 -> Middle, 2 -> End
+            // Simple logic: Divide dialogue into 3 chunks
+            const totalSteps = mission.dialogue.length;
+            const progress = step / totalSteps;
+
+            let bgIndex = 0;
+            if (progress > 0.33) bgIndex = 1;
+            if (progress > 0.66) bgIndex = 2; // Last third
+
+            const currentBg = backgrounds[bgIndex];
+
+            const handleNext = () => {
+                if (step < mission.dialogue.length - 1) {
+                    setStep(step + 1);
+                } else {
+                    onNext();
+                }
+            };
+
+            return (
+                <div className="h-screen w-full relative flex flex-col justify-end pb-10 bg-slate-900 transition-all duration-1000 ease-in-out overflow-hidden">
+                    {/* Dynamic Background with Crossfade effect could be added, but simple replacement for now */}
+                    <div className="absolute inset-0 z-0 bg-cover bg-center transition-all duration-1000"
+                        style={{ backgroundImage: `url('${currentBg}')` }}></div>
+                    <div className="absolute inset-0 z-0 bg-black/40"></div>
+
+                    <div className="z-20 w-full max-w-4xl mx-auto bg-black/80 border-t-4 border-takeda-red p-8 rounded-t-xl shadow-2xl min-h-[200px] flex flex-col backdrop-blur-md animate-fade-in-up md:ml-auto md:mr-20">
+                        <h3 className="text-takeda-gold text-2xl font-bold mb-4 flex items-center gap-2">
+                            <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-takeda-gold mr-3 bg-gray-800">
+                                <img src={`./assets/${currentLine.speaker.includes("Alexis") ? "alexis_portrait.png" : "brook_portrait.png"}`}
+                                    alt="avatar"
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => { e.target.style.display = 'none' }}
+                                />
+                            </div>
+                            {currentLine.speaker}
+                        </h3>
+                        <p className="text-2xl text-white leading-relaxed flex-grow font-serif tracking-wide">
+                            {currentLine.text}
+                        </p>
+                        <div className="self-end mt-4">
+                            <Button onClick={handleNext} className="text-lg px-8 rounded-full border border-white/20 hover:border-white">
+                                {step < mission.dialogue.length - 1 ? "繼續 (Next) ▶" : "開始戰鬥 (Battle!) ⚔️"}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const CombatView = ({ mission, gas, setGas, score, setScore, onComplete, onGameOver }) => {
+            const [selectedOption, setSelectedOption] = useState(null);
+            const [showFeedback, setShowFeedback] = useState(false);
+            const [isSlash, setIsSlash] = useState(false);
+
+            // Check for Game Over via Gas prop
+            useEffect(() => {
+                if (gas <= 0) {
+                    onGameOver();
+                }
+            }, [gas, onGameOver]);
+
+            const handleOptionClick = (option) => {
+                if (showFeedback) return; // Prevent double clicking
+
+                setSelectedOption(option);
+                setShowFeedback(true);
+
+                if (option.isCorrect) {
+                    setIsSlash(true);
+                    // Delay for animation then proceed
+                    setTimeout(() => {
+                        setScore(s => s + 1000);
+                        onComplete();
+                    }, 4500); // Significantly increased delay (4.5s) to ensure player sees the reward
+                } else {
+                    setIsSlash(false);
+                    setGas(prev => Math.max(0, prev - 25)); // Deduct Gas
+                    // Shake effect then allow retry
+                    setTimeout(() => {
+                        setShowFeedback(false);
+                        setSelectedOption(null);
+                    }, 3000); // Increased delay (3s) for wrong answer feedback
+                }
+            };
+
+            return (
+                <div className="h-screen flex flex-col items-center justify-between bg-slate-800 p-4 relative overflow-hidden bg-gradient-to-b from-slate-900 to-red-900/20">
+                    {/* Full Screen Feedback Overlay */}
+                    {showFeedback && (
+                        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center pointer-events-none">
+                            {selectedOption.isCorrect ? (
+                                <div className="flex flex-col items-center animate-bounce">
+                                    <div className="text-8xl font-black text-green-500 drop-shadow-[0_0_20px_rgba(0,255,0,0.8)] border-4 border-green-500 p-8 rounded-xl bg-black/90 mb-8">
+                                        CORRECT!
+                                    </div>
+                                    <div className="bg-gradient-to-r from-yellow-600 to-yellow-400 p-1 rounded-lg shadow-2xl animate-fade-in-up delay-300">
+                                        <div className="bg-black/90 p-6 rounded-lg text-center">
+                                            <div className="text-yellow-400 font-bold text-xl mb-2">ITEM ACQUIRED</div>
+                                            <div className="text-white text-3xl font-black">{mission.reward}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="text-8xl font-black text-red-600 drop-shadow-[0_0_20px_rgba(255,0,0,0.8)] animate-pulse border-4 border-red-600 p-8 rounded-xl bg-black/90">
+                                    WRONG!
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    {/* Header */}
+                    <div className="w-full flex justify-between items-center p-4 bg-black/40 rounded-lg backdrop-blur mb-4 z-20 border-b-2 border-slate-700">
+                        <div className="text-takeda-gold font-bold">{mission.chapter}</div>
+                        <div className="text-xl font-black text-white">{mission.title}</div>
+                        <div className="flex gap-4">
+                            <div className="text-yellow-400 font-mono font-bold">SCORE: {score}</div>
+                            <div className={`font-mono font-bold ${gas < 30 ? 'text-red-500 animate-pulse' : 'text-green-400'}`}>
+                                GAS: {gas}%
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Enemy Display */}
+                    <div className={`relative flex-grow flex items-center justify-center w-full max-w-4xl z-10 ${showFeedback && !isSlash ? 'animate-shake' : ''}`}>
+                        <img
+                            src={mission.enemyName === "混亂巨人" ? "./assets/chaos_titan_redesign.png" :
+                                mission.enemyName === "ALK+ 肺癌巨人" ? "./assets/alk_lung_titan_redesign.png" :
+                                    mission.enemyName === "HAE 隱形巨人" ? "./assets/hae_invisible_titan.png" :
+                                        mission.enemyName === "潰瘍性結腸炎巨人" ? "./assets/uc_titan.png" :
+                                            mission.enemyName === "登革熱複眼巨人" ? "./assets/dengue_mosquito_titan.png" :
+                                                mission.enemyName === "嗜睡症睡魔巨人" ? "./assets/narcolepsy_sandman_titan.png" :
+                                                    mission.enemyName === "CMV 潛伏巨人" ? "./assets/cmv_latent_titan.png" :
+                                                        mission.enemyName === "乾癬巨人" ? "./assets/psoriasis_titan.png" :
+                                                            mission.enemyName === "行政繁瑣巨人" ? "./assets/bureaucracy_titan.png" :
+                                                                mission.enemyName === "固態腫瘤終焉巨人" ? "./assets/solid_tumor_final_boss.png" :
+                                                                    "./assets/chaos_titan_redesign.png"}
+                            alt={mission.enemyName}
+                            className="max-h-[50vh] object-contain drop-shadow-[0_0_15px_rgba(255,0,0,0.5)] transition-transform duration-500 hover:scale-105"
+                        />
+                        {/* Slash Effect Overlay */}
+                        {showFeedback && isSlash && (
+                            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                <div className="w-[120%] h-2 bg-white animate-slash shadow-[0_0_20px_#fff]"></div>
+                            </div>
+                        )}
+                        {/* Damage Effect Overlay */}
+                        {showFeedback && !selectedOption.isCorrect && (
+                            <div className="absolute inset-0 bg-red-900/30 animate-pulse pointer-events-none"></div>
+                        )}
+                    </div>
+
+                    {/* Question & Action Menu */}
+                    <div className="w-full max-w-4xl bg-black/90 border-2 border-gray-600 rounded-xl p-6 mb-8 z-20 shadow-2xl">
+                        <div className="mb-6 text-center">
+                            <h3 className="text-xl text-gray-300 mb-2">TARGET: {mission.enemyName}</h3>
+                            <p className="text-2xl font-bold text-white">{mission.question}</p>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {mission.options.map((opt, idx) => (
+                                <button
+                                    key={idx}
+                                    onClick={() => handleOptionClick(opt)}
+                                    disabled={showFeedback}
+                                    className={`
+                                        p-4 border-2 rounded-lg text-left transition-all relative overflow-hidden group
+                                        ${showFeedback && selectedOption === opt
+                                            ? (opt.isCorrect ? 'border-green-500 bg-green-900/30' : 'border-red-500 bg-red-900/30')
+                                            : 'border-gray-500 hover:border-takeda-gold hover:bg-gray-800'}
+                                    `}
+                                >
+                                    <span className="font-mono text-gray-500 mr-2">0{idx + 1}</span>
+                                    <span className="text-white font-bold group-hover:text-takeda-gold">{opt.label}</span>
+                                </button>
+                            ))}
+                        </div>
+                        {showFeedback && (
+                            <div className={`mt-4 text-center text-lg font-bold ${selectedOption.isCorrect ? 'text-green-400' : 'text-red-400'}`}>
+                                {selectedOption.feedback}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        const MapView = ({ completedMissions, onSelectMission }) => {
+            return (
+                <div className="flex flex-col items-center justify-center h-screen bg-slate-900 bg-cover bg-center" style={{ backgroundImage: "url('./assets/briefing_bg.png')" }}>
+                    <div className="absolute inset-0 bg-black/60"></div>
+                    <div className="z-10 w-full max-w-5xl p-8">
+                        <h2 className="text-4xl font-black text-takeda-gold mb-8 text-center drop-shadow-md">
+                            TACTICAL MAP / 作戰地圖
+                        </h2>
+
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+                            {GAME_DATA.missions.map((mission) => {
+                                if (mission.id === 0) return null; // Skip Prologue
+                                if (mission.id === 9 && completedMissions.length < 9) return null; // Hide Final Boss until all others done (0-8)
+
+                                const isCompleted = completedMissions.includes(mission.id);
+                                const isLocked = mission.id === 9 && completedMissions.length < 9;
+
+                                return (
+                                    <button
+                                        key={mission.id}
+                                        onClick={() => onSelectMission(mission.id)}
+                                        disabled={isCompleted}
+                                        className={`group relative h-48 border-2 rounded-xl p-4 flex flex-col items-center justify-between transition-all duration-300
+                                            ${isCompleted
+                                                ? 'bg-green-900/50 border-green-500 opacity-60 grayscale cursor-not-allowed'
+                                                : mission.id === 9
+                                                    ? 'bg-red-900/80 border-red-500 hover:scale-105 animate-pulse'
+                                                    : 'bg-black/70 border-gray-400 hover:border-takeda-gold hover:bg-slate-800 hover:scale-105'}
+                                        `}
+                                    >
+                                        <div className={`text-xl font-bold ${isCompleted ? 'text-green-300' : 'text-white'}`}>
+                                            {isCompleted ? 'CLEARED' : `MISSION ${mission.id}`}
+                                        </div>
+                                        <div className="text-sm text-center text-gray-300 font-mono">
+                                            {mission.enemyName}
+                                        </div>
+                                        {isCompleted && (
+                                            <div className="absolute inset-0 flex items-center justify-center">
+                                                <span className="text-6xl font-black text-green-500/80 rotate-[-15deg] border-4 border-green-500 px-4 rounded">
+                                                    COMPLETE
+                                                </span>
+                                            </div>
+                                        )}
+                                        {mission.id === 9 && (
+                                            <div className="text-red-500 font-black text-2xl animate-bounce">
+                                                FINAL OPERATION
+                                            </div>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const EndingView = ({ score, gas }) => {
+            const getRank = () => {
+                if (score >= 9000) return { rank: 'S', title: 'Legendary Hero / 傳說中的英雄', color: 'text-takeda-gold', msg: '完美的作戰！你守護了所有的病患與未來！' };
+                if (score >= 7000) return { rank: 'A', title: 'Elite Soldier / 精銳士兵', color: 'text-green-400', msg: '優秀的表現！人類的存續因你而充滿希望。' };
+                return { rank: 'B', title: 'Survey Corps / 調查兵團成員', color: 'text-gray-400', msg: '辛苦了！雖然這場戰鬥很艱難，但我們活下來了。' };
+            };
+
+            const result = getRank();
+
+            return (
+                <div className="flex flex-col items-center justify-center h-screen bg-black text-white p-8">
+                    <h1 className="text-6xl font-black mb-8 animate-fade-in-up">MISSION ACCOMPLISHED</h1>
+
+                    <div className="bg-slate-900/80 p-12 rounded-2xl border-4 border-takeda-red text-center max-w-3xl w-full animate-fade-in-up delay-1000">
+                        <div className="text-2xl text-gray-400 mb-4">FINAL SCORE</div>
+                        <div className="text-8xl font-mono font-black text-yellow-500 mb-8">{score}</div>
+
+                        <div className="grid grid-cols-2 gap-8 text-left border-t border-gray-600 pt-8 mb-8">
+                            <div>
+                                <div className="text-sm text-gray-500">REMAINING GAS</div>
+                                <div className="text-2xl font-bold">{gas}%</div>
+                            </div>
+                            <div>
+                                <div className="text-sm text-gray-500">RANK</div>
+                                <div className={`text-4xl font-black ${result.color}`}>{result.rank}</div>
+                            </div>
+                        </div>
+
+                        <h2 className={`text-3xl font-bold mb-4 ${result.color}`}>{result.title}</h2>
+                        <p className="text-xl text-white">{result.msg}</p>
+
+                        <button onClick={() => window.location.reload()} className="mt-12 px-8 py-4 bg-takeda-red hover:bg-red-700 text-white font-bold rounded text-xl transition-all">
+                            Play Again
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [gameState, setGameState] = React.useState('START'); // START, NARRATIVE, COMBAT, MAP, GAMEOVER, VICTORY
+            const [currentMissionId, setCurrentMissionId] = React.useState(0);
+            const [completedMissions, setCompletedMissions] = React.useState([]); // Array of IDs
+            const [gas, setGas] = React.useState(100);
+            const [score, setScore] = React.useState(0);
+
+            const currentMission = React.useMemo(() => {
+                if (currentMissionId === 'map_intro') return GAME_DATA.mapIntro;
+                if (currentMissionId === 'final_boss_intro') return GAME_DATA.finalBossIntro;
+                return GAME_DATA.missions.find(m => m.id === currentMissionId);
+            }, [currentMissionId]);
+
+            // Determine background image based on game state and mission
+            const bgImage = React.useMemo(() => {
+                if (gameState === 'START') return './assets/title_bg.png';
+                if (gameState === 'MAP') return './assets/briefing_bg.png';
+                if (!currentMission) return './assets/bg_future_city.png';
+                return getBackgroundImage(currentMission.chapter, currentMission.id);
+            }, [gameState, currentMissionId]);
+
+            const handleStart = () => {
+                setGameState('NARRATIVE');
+                setCurrentMissionId(0); // Always start with Prologue
+            };
+
+            const handleNarrativeNext = () => {
+                // If we are playing a special intro sequence, go to MAP
+                if (currentMissionId === 'map_intro' || currentMissionId === 'final_boss_intro') {
+                    setGameState('MAP');
+                } else {
+                    setGameState('COMBAT');
+                }
+            };
+
+            const handleMissionSelect = (id) => {
+                setCurrentMissionId(id);
+                setGameState('NARRATIVE');
+            };
+
+            const handleMissionComplete = () => {
+                // Add to completed
+                const newCompleted = [...completedMissions, currentMissionId];
+                setCompletedMissions(newCompleted);
+
+                if (currentMissionId === 0) {
+                    // Prologue done -> Play Map Intro -> Then Map
+                    setCurrentMissionId('map_intro');
+                    setGameState('NARRATIVE');
+                } else if (currentMissionId === 9) {
+                    // Final Boss done -> Ending
+                    setGameState('VICTORY');
+                } else {
+                    // Regular mission done. Check if all 1-8 are done (plus prologue = 9 total)
+                    // If we just finished the last regular mission, we have 0,1,2,3,4,5,6,7,8 = 9 items.
+                    if (newCompleted.length === 9) {
+                        // Play Final Boss Unlock Intro -> Then Map
+                        setCurrentMissionId('final_boss_intro');
+                        setGameState('NARRATIVE');
+                    } else {
+                        // Just back to Map
+                        setGameState('MAP');
+                    }
+                }
+            };
+
+            const handleGameOver = () => {
+                setGameState('GAMEOVER');
+            };
+
+            return (
+                <div className="font-sans text-white h-screen overflow-hidden bg-cover bg-center transition-all duration-1000" style={{ backgroundImage: `url('${bgImage}')` }}>
+                    {gameState === 'START' && <TitleScreen onStart={handleStart} />}
+
+                    {gameState === 'MAP' && (
+                        <MapView
+                            completedMissions={completedMissions}
+                            onSelectMission={handleMissionSelect}
+                        />
+                    )}
+
+                    {gameState === 'NARRATIVE' && (
+                        <NarrativeView
+                            mission={currentMission}
+                            onNext={handleNarrativeNext}
+                            bgImage={bgImage}
+                        />
+                    )}
+
+                    {gameState === 'COMBAT' && (
+                        <CombatView
+                            mission={currentMission}
+                            onComplete={handleMissionComplete}
+                            gas={gas}
+                            setGas={setGas}
+                            score={score}
+                            setScore={setScore}
+                            onGameOver={handleGameOver}
+                        />
+                    )}
+
+                    {gameState === 'VICTORY' && (
+                        <EndingView score={score} gas={gas} />
+                    )}
+
+                    {gameState === 'GAMEOVER' && (
+                        <div className="flex flex-col items-center justify-center h-screen bg-black/90 text-red-600 animate-pulse">
+                            <h1 className="text-9xl font-black mb-4">DEFEAT</h1>
+                            <p className="text-2xl text-gray-400 mb-8">You ran out of Gas.</p>
+                            <button onClick={() => window.location.reload()} className="px-8 py-3 border-2 border-red-600 text-red-600 hover:bg-red-600 hover:text-white transition-all font-bold rounded">
+                                TRY AGAIN
+                            </button>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+
+</html>
